@@ -1,6 +1,6 @@
 /* Perfume Layering — minimal cache-first service worker for full offline use.
    Bump CACHE when you change app files so clients pick up the new version. */
-const CACHE = "perfume-layering-v2";
+const CACHE = "perfume-layering-v3";
 const ASSETS = [
   "./",
   "./index.html",

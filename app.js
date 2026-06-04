@@ -184,6 +184,8 @@
     sb.appendChild(el("div", "spray", esc(b.solo.spray)));
     sb.appendChild(el("div", "snote", esc(b.solo.note)));
     d.appendChild(sb);
+    const pairs = D.combos.filter(c => c.bottles.includes(b.id));
+    if (pairs.length) d.appendChild(el("div", "pairsin", "<b>Pairs in " + pairs.length + " combo" + (pairs.length === 1 ? "" : "s") + ":</b> " + pairs.map(c => esc(c.name)).join(" · ")));
     return d;
   }
   function renderCollection() {
@@ -211,13 +213,38 @@
   /* =======================================================================
      RENDER: LAYERING
      ===================================================================== */
+  let comboFilter = null; // bottle id to filter combos by, or null for all
   function renderLayering() {
     const v = $("#layeringview"); v.innerHTML = "";
+
+    // Filter chip row — All + every bottle that appears in ≥1 combo.
+    const usedIds = D.collection.map(b => b.id).filter(id => D.combos.some(c => c.bottles.includes(id)));
+    const bar = el("div", "filterbar");
+    const chips = el("div", "chips");
+    const allBtn = el("button", comboFilter === null ? "on" : null, "All (" + D.combos.length + ")");
+    allBtn.onclick = () => { comboFilter = null; renderLayering(); };
+    chips.appendChild(allBtn);
+    usedIds.forEach(id => {
+      const b = bottleById(id);
+      const btn = el("button", comboFilter === id ? "on" : null, esc(b.name.replace(/^(Lattafa|Emir|Giorgio Armani|Dolce & Gabbana|Valentino) /, "").replace(" (dupe)", "")));
+      btn.onclick = () => { comboFilter = (comboFilter === id ? null : id); renderLayering(); };
+      chips.appendChild(btn);
+    });
+    bar.appendChild(chips);
+    v.appendChild(bar);
+
+    const visible = c => comboFilter === null || c.bottles.includes(comboFilter);
+    if (comboFilter) v.appendChild(el("div", "vibe", '<span style="color:var(--gold)">' + esc(bottleById(comboFilter).name) + "</span> appears in " + D.combos.filter(visible).length + " combos:"));
+
+    let shown = 0;
     Object.keys(D.sections).forEach(secKey => {
       const sec = D.sections[secKey];
-      v.appendChild(el("div", "section-h", '<span class="em">' + sec.emoji + '</span><h2>' + esc(sec.label) + '</h2><span class="tag">' + esc(sec.tagline) + "</span>"));
-      D.combos.filter(c => c.section === secKey).forEach(c => v.appendChild(comboCard(c)));
+      const list = D.combos.filter(c => c.section === secKey && visible(c));
+      if (!list.length) return;
+      v.appendChild(el("div", "section-h", '<span class="em">' + sec.emoji + '</span><h2>' + esc(sec.label) + '</h2><span class="tag">' + list.length + " · " + esc(sec.tagline) + "</span>"));
+      list.forEach(c => { v.appendChild(comboCard(c)); shown++; });
     });
+    if (!shown) v.appendChild(el("div", "card", '<p style="color:var(--muted);margin:0;">No combos for that bottle yet.</p>'));
   }
 
   /* =======================================================================
@@ -344,6 +371,16 @@
       if (b && b.id === "9pm") return { src: "engine", text: fmtCombo(comboById("clean-clubbing")) + "\n\nThis is your move — Rich Santal's iris/powder tames 9pm's bubblegum into a high-end niche profile." };
       if (b && b.id === "swy") return { src: "engine", text: fmtCombo(comboById("smoky-sweet-campfire")) + "\n\nRich Santal's iris tempers SWY's heavy sweetness into a woody gourmand." };
       return { src: "engine", text: "To tame a sweet bomb, layer Emir Rich Santal over it — its iris/powder smooths the edges. Your ready-made examples:\n\n" + fmtCombo(comboById("clean-clubbing")) + "\n\n" + fmtCombo(comboById("smoky-sweet-campfire")) };
+    }
+
+    // what pairs / layers with a bottle
+    if (has("pair", "layer with", "layers with", "combos with", "combo with", "goes with", "go with", "what can i layer", "mix with", "wear with", "what to layer")) {
+      const b = matchBottle(q);
+      if (b) {
+        const list = D.combos.filter(c => c.bottles.includes(b.id));
+        if (list.length) return { src: "engine", text: `${b.name} pairs in ${list.length} combo${list.length === 1 ? "" : "s"}:\n\n` + list.map(fmtCombo).join("\n\n") };
+        return { src: "engine", text: `${b.name} isn't in any saved combo yet — wear it solo: ${b.solo.spray}.` };
+      }
     }
 
     // single-perfume / solo
