@@ -148,6 +148,38 @@
     .status .led{width:9px;height:9px;border-radius:50%;background:var(--gym);box-shadow:0 0 8px var(--gym);}
     .status .led.off{background:var(--faint);box-shadow:none;}
 
+    /* Fragrance card details (Collection) */
+    .bottle .chev{margin-left:auto;color:var(--faint);font-size:.95rem;transition:transform .2s;}
+    .bottle.open .chev{transform:rotate(180deg);}
+    .frag-detail{display:none;margin-top:13px;padding-top:13px;border-top:1px solid var(--line);}
+    .frag-detail.open{display:block;animation:fade .2s ease;}
+    .pyramid{display:flex;flex-direction:column;gap:9px;margin-bottom:13px;}
+    .pyramid .lvl{display:flex;gap:9px;align-items:flex-start;}
+    .pyramid .lbl{flex:0 0 48px;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-dim);padding-top:5px;}
+    .notechips{display:flex;flex-wrap:wrap;gap:6px;}
+    .notechip{font-size:.76rem;padding:4px 9px;border-radius:999px;background:#15100d;border:1px solid var(--line);color:#e0d3c4;}
+    .meters{display:flex;flex-direction:column;gap:8px;margin:4px 0 13px;}
+    .meter{display:flex;align-items:center;gap:10px;}
+    .meter .mlbl{flex:0 0 78px;font-size:.74rem;color:var(--muted);}
+    .meter .track{flex:1;height:7px;border-radius:999px;background:#15100d;border:1px solid var(--line);overflow:hidden;}
+    .meter .fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--gold-dim),var(--gold));}
+    .meter .mval{flex:0 0 34px;text-align:right;font-size:.72rem;color:var(--faint);}
+    .tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:13px;}
+    .tag-pill{font-size:.68rem;letter-spacing:.04em;text-transform:capitalize;padding:4px 9px;border-radius:999px;
+      background:#1b1512;border:1px solid var(--line);color:var(--muted);}
+    .tag-pill.season{color:var(--office);}
+    .solobox{background:#15100d;border:1px solid var(--gold-dim);border-radius:12px;padding:11px 13px;font-size:.88rem;}
+    .solobox .sh{display:flex;align-items:center;gap:7px;margin-bottom:5px;}
+    .solobox .sh b{color:var(--gold);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;}
+    .solobox .spray{color:#e8ddd0;}
+    .solobox .snote{color:var(--muted);margin-top:5px;font-style:italic;font-size:.84rem;}
+
+    /* Segmented Layered/Solo control (Today) */
+    .segmented{display:flex;background:#15100d;border:1px solid var(--line);border-radius:12px;padding:3px;margin:12px 0 2px;}
+    .segmented button{flex:1;padding:8px 6px;border:none;background:none;color:var(--muted);font:inherit;
+      font-size:.82rem;font-weight:600;border-radius:9px;cursor:pointer;}
+    .segmented button.on{background:var(--gold);color:#241a10;}
+
     /* Tab bar */
     nav.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;
       height:calc(var(--tabh) + var(--safe-bot));padding-bottom:var(--safe-bot);

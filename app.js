@@ -28,6 +28,7 @@
      RENDER: TODAY
      ===================================================================== */
   let scenario = "auto"; // auto | office | gym | night
+  let mode = "layered";  // layered | solo  (only applies off-schedule)
   let selectedDayIdx = todayIdx();
 
   function todayIdx() {
@@ -36,13 +37,29 @@
     return map[js] != null ? map[js] : 0; // weekends default to Monday
   }
 
-  function pickCombo() {
-    if (scenario === "office") return D.combos.filter(c => c.section === "office");
-    if (scenario === "gym") return D.combos.filter(c => c.gymSafe);
-    if (scenario === "night") return D.combos.filter(c => c.section === "night");
-    // auto: follow the weekly schedule for the selected day
-    const sched = D.weeklySchedule[selectedDayIdx];
-    return [comboById(sched.comboId)];
+  // Combos for an off-schedule scenario.
+  function combosFor(sc) { return D.combos.filter(c => sc === "gym" ? c.gymSafe : c.section === sc); }
+  // Bottles for a scenario's curated solo picks (defensive gym-ban filter).
+  function soloFor(sc) {
+    const ids = (D.soloPicks && D.soloPicks[sc]) || [];
+    return ids.map(bottleById).filter(Boolean).filter(b => sc !== "gym" || !D.gymBanned.includes(b.id));
+  }
+  const allNotes = b => [...b.notes.top, ...b.notes.heart, ...b.notes.base];
+  const noteList = (b, n) => allNotes(b).slice(0, n || 6).join(", ");
+
+  // A single-fragrance ("solo") card.
+  function soloCard(b, hero) {
+    const card = el("div", "card" + (hero ? " hero" : ""));
+    const head = el("div", "row"); head.style.justifyContent = "space-between";
+    head.appendChild(el("span", "pill", "🫙 Solo · single scent"));
+    const banned = D.gymBanned.includes(b.id);
+    head.appendChild(el("span", banned ? "pill ban" : "pill safe", banned ? "Not for gym" : "Gym OK"));
+    card.appendChild(head);
+    card.appendChild(el(hero ? "h2" : "h3", null, esc(b.name)));
+    card.appendChild(el("div", "vibe", esc(b.profile)));
+    card.appendChild(el("div", "appbox", "<b>Wear solo:</b> " + esc(b.solo.spray) + " — " + esc(b.solo.note)));
+    card.appendChild(el("div", "bottles", "🔸 " + esc(noteList(b))));
+    return card;
   }
 
   function comboCard(c, hero) {
@@ -53,7 +70,7 @@
     head.appendChild(el("span", "pill " + c.section, sec.emoji + " " + sec.label));
     head.appendChild(el("span", c.gymSafe ? "pill safe" : "pill", c.gymSafe ? "Gym safe" : "Not for gym"));
     card.appendChild(head);
-    card.appendChild(el("h3", null, esc(c.name)));
+    card.appendChild(el(hero ? "h2" : "h3", null, esc(c.name)));
     card.appendChild(el("div", "vibe", esc(c.vibe)));
     card.appendChild(el("div", "appbox", "<b>How to apply:</b> " + esc(c.application)));
     card.appendChild(el("div", "bottles", "🫙 " + esc(comboBottleNames(c))));
@@ -63,22 +80,28 @@
   function renderToday() {
     const v = $("#todayview"); v.innerHTML = "";
     const sched = D.weeklySchedule[selectedDayIdx];
+    const isSolo = scenario !== "auto" && mode === "solo";
+    const list = scenario === "auto" ? [] : (isSolo ? soloFor(scenario) : combosFor(scenario));
 
-    // Hero
-    const hero = el("div", "card hero");
-    hero.appendChild(el("div", "daylabel", scenario === "auto" ? (sched.day + " · today's pick") : (scenario + " mode")));
-    const picks = pickCombo();
+    // ---- Hero ----
+    let hero;
     if (scenario === "auto") {
-      hero.appendChild(el("h2", null, esc(picks[0].name)));
-      hero.appendChild(el("div", "vibe", esc(picks[0].vibe)));
-      hero.appendChild(el("div", "appbox", "<b>How to apply:</b> " + esc(picks[0].application)));
-      hero.appendChild(el("div", "bottles", "🫙 " + esc(comboBottleNames(picks[0]))));
+      // Schedule day — a layering combo OR a single fragrance (solo day).
+      if (sched.bottleId) {
+        hero = soloCard(bottleById(sched.bottleId), true);
+        hero.insertBefore(el("div", "daylabel", sched.day + " · solo pick"), hero.firstChild);
+      } else {
+        hero = comboCard(comboById(sched.comboId), true);
+        hero.insertBefore(el("div", "daylabel", sched.day + " · today's pick"), hero.firstChild);
+      }
     } else {
-      hero.appendChild(el("h2", null, scenario[0].toUpperCase() + scenario.slice(1) + " options"));
-      hero.appendChild(el("div", "vibe", picks.length + " combo" + (picks.length === 1 ? "" : "s") + " for this scenario."));
+      hero = el("div", "card hero");
+      hero.appendChild(el("div", "daylabel", scenario + (isSolo ? " · solo" : " · layered")));
+      hero.appendChild(el("h2", null, scenario[0].toUpperCase() + scenario.slice(1) + (isSolo ? " — single scents" : " options")));
+      hero.appendChild(el("div", "vibe", list.length + (isSolo ? " single fragrance" : " combo") + (list.length === 1 ? "" : "s") + " for this scenario."));
     }
 
-    // Scenario toggle
+    // ---- Scenario toggle ----
     const sc = el("div", "scenario");
     [["auto", "Schedule"], ["office", "Office"], ["gym", "Bouldering"], ["night", "Night out"]].forEach(([k, lbl]) => {
       const b = el("button", scenario === k ? "on" : null, lbl);
@@ -87,7 +110,18 @@
     });
     hero.appendChild(sc);
 
-    // Week strip (only in auto mode)
+    // ---- Layered / Solo segmented (only off-schedule) ----
+    if (scenario !== "auto") {
+      const seg = el("div", "segmented");
+      [["layered", "Layered"], ["solo", "Solo"]].forEach(([k, lbl]) => {
+        const b = el("button", mode === k ? "on" : null, lbl);
+        b.onclick = () => { mode = k; renderToday(); };
+        seg.appendChild(b);
+      });
+      hero.appendChild(seg);
+    }
+
+    // ---- Week strip (schedule only) ----
     if (scenario === "auto") {
       const strip = el("div", "weekstrip");
       D.weeklySchedule.forEach((s, i) => {
@@ -101,10 +135,10 @@
     }
     v.appendChild(hero);
 
-    // Extra options when not auto
-    if (scenario !== "auto") picks.forEach(c => v.appendChild(comboCard(c)));
+    // ---- Options list (off-schedule) ----
+    if (scenario !== "auto") list.forEach(x => v.appendChild(isSolo ? soloCard(x) : comboCard(x)));
 
-    // Gym reminder
+    // ---- Gym reminder (schedule gym day) ----
     if (scenario === "auto" && sched.type === "gym") {
       const note = el("div", "card");
       note.innerHTML = '<div class="row"><span class="pill ban">Gym ban</span></div>' +
@@ -117,19 +151,59 @@
      RENDER: COLLECTION
      ===================================================================== */
   const ICONS = { "fresh-woody": "🌲", "heavy-sweet": "🍯", "cozy": "🍵", "fresh-clean": "🌊", "beast": "🔥", "loud-sweet": "🍬", "secondary": "🧪" };
+  function meterRow(lbl, val) {
+    const m = el("div", "meter");
+    m.appendChild(el("span", "mlbl", lbl));
+    const track = el("div", "track");
+    const fill = el("div", "fill"); fill.style.width = (val / 5 * 100) + "%";
+    track.appendChild(fill); m.appendChild(track);
+    m.appendChild(el("span", "mval", val + "/5"));
+    return m;
+  }
+  function fragDetail(b) {
+    const d = el("div", "frag-detail");
+    const pyr = el("div", "pyramid");
+    [["Top", b.notes.top], ["Heart", b.notes.heart], ["Base", b.notes.base]].forEach(([lbl, arr]) => {
+      const lvl = el("div", "lvl");
+      lvl.appendChild(el("span", "lbl", lbl));
+      const chips = el("div", "notechips");
+      arr.forEach(n => chips.appendChild(el("span", "notechip", esc(n))));
+      lvl.appendChild(chips); pyr.appendChild(lvl);
+    });
+    d.appendChild(pyr);
+    const mt = el("div", "meters");
+    mt.appendChild(meterRow("Longevity", b.longevity));
+    mt.appendChild(meterRow("Sillage", b.sillage));
+    d.appendChild(mt);
+    const tags = el("div", "tags");
+    b.seasons.forEach(s => tags.appendChild(el("span", "tag-pill season", esc(s))));
+    b.occasions.forEach(o => tags.appendChild(el("span", "tag-pill", esc(o))));
+    d.appendChild(tags);
+    const sb = el("div", "solobox");
+    sb.appendChild(el("div", "sh", "🫙 <b>Wear solo</b>" + (D.gymBanned.includes(b.id) ? ' &nbsp;<span class="pill ban" style="font-size:.6rem">gym ban</span>' : "")));
+    sb.appendChild(el("div", "spray", esc(b.solo.spray)));
+    sb.appendChild(el("div", "snote", esc(b.solo.note)));
+    d.appendChild(sb);
+    return d;
+  }
   function renderCollection() {
     const v = $("#collectionview"); v.innerHTML = "";
-    v.appendChild(el("div", "section-h", '<span class="em">🫙</span><h2>Your bottles</h2><span class="tag">' + D.collection.length + " fragrances</span>"));
+    v.appendChild(el("div", "section-h", '<span class="em">🫙</span><h2>Your bottles</h2><span class="tag">tap to expand · ' + D.collection.length + " scents</span>"));
     D.collection.forEach(b => {
       const card = el("div", "card");
       const wrap = el("div", "bottle");
+      wrap.style.cursor = "pointer";
       wrap.appendChild(el("div", "dot", ICONS[b.role] || "🫙"));
-      const t = el("div");
+      const t = el("div"); t.style.flex = "1";
       t.appendChild(el("h3", null, esc(b.name)));
       if (b.aka) t.appendChild(el("div", "aka", esc(b.aka)));
       t.appendChild(el("p", null, esc(b.profile)));
       wrap.appendChild(t);
+      wrap.appendChild(el("div", "chev", "▾"));
       card.appendChild(wrap);
+      const detail = fragDetail(b);
+      card.appendChild(detail);
+      wrap.onclick = () => { wrap.classList.toggle("open"); detail.classList.toggle("open"); };
       v.appendChild(card);
     });
   }
@@ -205,6 +279,16 @@
     const sec = D.sections[c.section];
     return `${c.name}  (${sec.emoji} ${sec.label})\n“${c.vibe}”\n→ ${c.application}\nBottles: ${comboBottleNames(c)}`;
   }
+  function fmtBottle(b) {
+    const meter = v => "●".repeat(v) + "○".repeat(5 - v);
+    let t = `${b.name}${b.aka ? " — " + b.aka : ""}\n“${b.profile}”\n\n` +
+      `Top: ${b.notes.top.join(", ")}\nHeart: ${b.notes.heart.join(", ")}\nBase: ${b.notes.base.join(", ")}\n\n` +
+      `Longevity ${meter(b.longevity)}\nSillage   ${meter(b.sillage)}\n` +
+      `Best: ${b.seasons.join(", ")} · ${b.occasions.join(", ")}\n\n` +
+      `Solo: ${b.solo.spray} — ${b.solo.note}`;
+    if (D.gymBanned.includes(b.id)) t += "\n\n⚠️ Gym-banned as a dominant scent on bouldering days.";
+    return t;
+  }
   function matchBottle(q) {
     q = q.toLowerCase();
     // try id, name, and a few aliases
@@ -232,7 +316,7 @@
 
     // greeting / help
     if (/^(hi|hey|hello|yo|sup|help|what can you do)\b/.test(q) || q === "?") {
-      return { src: "engine", text: "I'm your layering assistant — grounded only in your collection. Try:\n• “What do I wear Thursday?”\n• “Is Sauvage Elixir gym-safe?”\n• “My 9pm is too sweet”\n• “Office combos” / “night out” / “gym combos”\n• “Tell me about Liam Grey”\n• “What are the rules?”" };
+      return { src: "engine", text: "I'm your layering assistant — grounded only in your collection. Try:\n• “What do I wear Thursday?”\n• “Single perfume for the office” (solo days)\n• “Can I wear 9pm alone?”\n• “Is Sauvage Elixir gym-safe?”\n• “My 9pm is too sweet”\n• “Tell me about Liam Grey” (full profile)\n• “What's my strongest scent?” / “something for summer”\n• “Office combos” / “night out” / “gym combos”\n• “What are the rules?”" };
     }
 
     // rules
@@ -262,13 +346,47 @@
       return { src: "engine", text: "To tame a sweet bomb, layer Emir Rich Santal over it — its iris/powder smooths the edges. Your ready-made examples:\n\n" + fmtCombo(comboById("clean-clubbing")) + "\n\n" + fmtCombo(comboById("smoky-sweet-campfire")) };
     }
 
+    // single-perfume / solo
+    if (has("solo", "single perfume", "single scent", "one perfume", "one scent", "just one", "only one", "alone", "by itself", "on its own", "wear just")) {
+      const b = matchBottle(q);
+      if (b) {
+        if (has("gym", "boulder", "climb") && D.gymBanned.includes(b.id))
+          return { src: "engine", text: `❌ Don't wear ${b.name} solo on a bouldering day — it's gym-banned (won't transform cleanly under sweat).\n\nSolo gym picks instead:\n\n` + soloFor("gym").map(x => `• ${x.name} — ${x.solo.spray}`).join("\n") };
+        return { src: "engine", text: `Wearing ${b.name} solo:\n→ ${b.solo.spray}\n${b.solo.note}\nBest as a single scent for: ${b.solo.scenario}.` };
+      }
+      const scn = has("gym", "boulder", "climb", "workout") ? "gym"
+        : (has("night", "club", "date", "evening", "out") ? "night"
+          : (has("office", "work", "coworker") ? "office"
+            : (has("today") ? (D.weeklySchedule[todayIdx()].type === "gym" ? "gym" : "office") : null)));
+      if (scn) return { src: "engine", text: `Best single fragrances for ${scn === "gym" ? "a bouldering day" : scn}:\n\n` + soloFor(scn).map((x, i) => `${i + 1}. ${x.name} — ${x.solo.spray}\n   ${x.solo.note}`).join("\n\n") };
+      return { src: "engine", text: "Your best single scents by scenario:\n\n" + ["office", "gym", "night"].map(s => `${D.sections[s].emoji} ${D.sections[s].label}:\n` + soloFor(s).map(x => "• " + x.name).join("\n")).join("\n\n") };
+    }
+
+    // season / weather
+    const seasonMap = { summer: "summer", hot: "summer", "warm weather": "summer", spring: "spring", autumn: "fall", fall: "fall", winter: "winter", "cold weather": "winter", snow: "winter", chilly: "winter" };
+    const seaKey = Object.keys(seasonMap).find(k => q.includes(k));
+    if (seaKey) {
+      const sea = seasonMap[seaKey];
+      const list = D.collection.filter(b => b.seasons.includes(sea));
+      return { src: "engine", text: `Best picks for ${sea} from your collection:\n\n` + list.map(b => `• ${b.name} — ${b.profile}`).join("\n") };
+    }
+
+    // strongest / longest lasting
+    if (has("strongest", "longest", "long lasting", "long-lasting", "most projection", "beast mode", "powerful", "loudest", "best performance", "performs best", "heaviest")) {
+      const top = [...D.collection].sort((a, b) => (b.longevity + b.sillage) - (a.longevity + a.sillage)).slice(0, 4);
+      return { src: "engine", text: "Your biggest performers (longevity + sillage):\n\n" + top.map(b => `• ${b.name} — longevity ${b.longevity}/5, sillage ${b.sillage}/5`).join("\n") };
+    }
+
     // day-of-week recommendation
     const day = DAYS.find(d => q.includes(d)) || (has("today") ? DAYS[new Date().getDay() === 0 ? 6 : new Date().getDay() - 1] : null) || (has("tomorrow") ? DAYS[(new Date().getDay()) % 7] : null);
     if (day && (has("wear", "today", "tomorrow", "should i", "pick", "recommend", "what", day))) {
       const idx = DAYS.indexOf(day);
       if (idx <= 4) {
         const s = D.weeklySchedule[idx];
-        return { src: "engine", text: `${s.day} is a ${s.type === "gym" ? "bouldering" : "cold-office"} day. Wear:\n\n${fmtCombo(comboById(s.comboId))}` };
+        const pick = s.bottleId
+          ? `${bottleById(s.bottleId).name} (solo)\n→ ${bottleById(s.bottleId).solo.spray}\n${bottleById(s.bottleId).solo.note}`
+          : fmtCombo(comboById(s.comboId));
+        return { src: "engine", text: `${s.day} is a ${s.type === "gym" ? "bouldering" : "cold-office"} day. Wear:\n\n${pick}` };
       }
       return { src: "engine", text: `${day[0].toUpperCase() + day.slice(1)} isn't in your Mon–Fri rotation. If you're heading out, here are your night-out combos:\n\n${D.combos.filter(c => c.section === "night").map(fmtCombo).join("\n\n")}` };
     }
@@ -281,7 +399,10 @@
     // weekly schedule
     if (has("week", "schedule", "rotation", "monday to friday", "mon-fri")) {
       let t = "Your default Mon–Fri rotation:\n";
-      D.weeklySchedule.forEach(s => { const c = comboById(s.comboId); t += `\n${s.day} (${s.type === "gym" ? "Bouldering" : "Office"}) — ${c.name}\n   → ${c.application}`; });
+      D.weeklySchedule.forEach(s => {
+        if (s.bottleId) { const b = bottleById(s.bottleId); t += `\n${s.day} (${s.type === "gym" ? "Bouldering" : "Office"}) — ${b.name} (solo)\n   → ${b.solo.spray}`; }
+        else { const c = comboById(s.comboId); t += `\n${s.day} (${s.type === "gym" ? "Bouldering" : "Office"}) — ${c.name}\n   → ${c.application}`; }
+      });
       return { src: "engine", text: t };
     }
 
@@ -289,13 +410,12 @@
     const combo = D.combos.find(c => q.includes(c.name.toLowerCase().replace(/^the /, "")) || q.includes(c.name.toLowerCase()));
     if (combo) return { src: "engine", text: fmtCombo(combo) };
 
-    // a specific bottle lookup
+    // a specific bottle lookup → full fragrance card
     const b = matchBottle(q);
     if (b) {
+      let t = fmtBottle(b);
       const inCombos = D.combos.filter(c => c.bottles.includes(b.id));
-      let t = `${b.name}${b.aka ? " (" + b.aka + ")" : ""}\n${b.profile}`;
-      if (inCombos.length) t += "\n\nYou layer it in:\n" + inCombos.map(c => "• " + c.name).join("\n");
-      if (D.gymBanned.includes(b.id)) t += "\n\n⚠️ On your gym ban list as a dominant scent.";
+      if (inCombos.length) t += "\n\nLayered in: " + inCombos.map(c => c.name).join(", ");
       return { src: "engine", text: t };
     }
 
@@ -306,10 +426,13 @@
      CLAUDE CLIENT (optional)
      ===================================================================== */
   function systemPrompt() {
-    const bottles = D.collection.map(b => `- ${b.name}${b.aka ? " (" + b.aka + ")" : ""}: ${b.profile}`).join("\n");
+    const bottles = D.collection.map(b =>
+      `- ${b.name}${b.aka ? " (" + b.aka + ")" : ""}: ${b.profile} | Notes — top: ${b.notes.top.join(", ")}; heart: ${b.notes.heart.join(", ")}; base: ${b.notes.base.join(", ")} | longevity ${b.longevity}/5, sillage ${b.sillage}/5 | seasons: ${b.seasons.join(", ")} | occasions: ${b.occasions.join(", ")} | SOLO: ${b.solo.spray} (${b.solo.note})`
+    ).join("\n");
     const combos = D.combos.map(c => `- [${D.sections[c.section].label}${c.gymSafe ? ", GYM-SAFE" : ""}] ${c.name}: ${c.vibe} APPLY: ${c.application}`).join("\n");
+    const solo = Object.keys(D.soloPicks).map(s => `- ${s}: ${D.soloPicks[s].map(bottleName).join(", ")}`).join("\n");
     const rules = D.rules.map(r => `- ${r.title}: ${r.text}`).join("\n");
-    const sched = D.weeklySchedule.map(s => `${s.day} (${s.type}): ${comboById(s.comboId).name}`).join("; ");
+    const sched = D.weeklySchedule.map(s => `${s.day} (${s.type}): ${s.bottleId ? bottleName(s.bottleId) + " (solo)" : comboById(s.comboId).name}`).join("; ");
     return `You are ${D.owner}'s personal fragrance consultant and master mixologist. Answer ONLY from his data below. Be concise, warm, and practical. Use spray counts and placement.
 
 HARD RULE: ${D.guardrail}
@@ -323,6 +446,9 @@ ${bottles}
 
 LAYERING COMBOS:
 ${combos}
+
+BEST SOLO (SINGLE-SCENT) PICKS by scenario:
+${solo}
 
 CORE RULES:
 ${rules}
@@ -363,7 +489,7 @@ DEFAULT WEEKLY ROTATION: ${sched}.`;
   /* =======================================================================
      CHAT UI
      ===================================================================== */
-  const SUGGESTIONS = ["What do I wear today?", "Is Sauvage Elixir gym-safe?", "My 9pm is too sweet", "Office combos", "Show my week"];
+  const SUGGESTIONS = ["What do I wear today?", "Single perfume for the office", "Is Sauvage Elixir gym-safe?", "Tell me about Liam Grey", "What's my strongest scent?", "My 9pm is too sweet", "Show my week"];
   function addMsg(text, who, src) {
     const log = $("#chatlog");
     const m = el("div", "msg " + who);
